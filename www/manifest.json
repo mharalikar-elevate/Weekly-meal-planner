@@ -1,0 +1,8 @@
+{
+  "name": "Weekly Meal & Routine Planner",
+  "short_name": "Meal Timetable",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e"
+}
