@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Weekly Meal &amp; Routine Timetable</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: #e2e8f0;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 48px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand h1 { margin: 0; font-size: 1.05rem; }
+    .brand p { margin: 2px 0 0; font-size: 0.82rem; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      padding: 8px 12px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.chip {
+      background: var(--accent-soft);
+      border-color: #99f6e4;
+      color: #115e59;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button.chip.active {
+      outline: 2px solid var(--accent);
+      font-weight: 600;
+    }
+    main { max-width: 1200px; margin: 16px auto; padding: 0 16px; }
+    .tray {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .tray-label { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-right: 4px; }
+    .grid-wrap {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th, td { border: 1px solid var(--line); padding: 8px; vertical-align: top; }
+    th { background: #f1f5f9; font-size: 0.85rem; text-align: left; }
+    td.slot-name { font-weight: 600; font-size: 0.85rem; background: #fafafa; width: 140px; }
+    .cell-box {
+      min-height: 54px;
+      border-radius: 8px;
+      padding: 6px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .cell-box:hover, .cell-box.drag-over { background: var(--accent-soft); }
+    .cell-text { font-size: 0.85rem; line-height: 1.35; }
+    .cell-placeholder { font-size: 0.78rem; color: #94a3b8; }
+    .saved-panel {
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .saved-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+      max-width: 400px;
+      width: calc(100% - 32px);
+    }
+    dialog form { display: grid; gap: 10px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+    @media print {
+      header, .tray, .saved-panel, .no-print { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .grid-wrap { border: none; }
+      @page { size: landscape; margin: 10mm; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Weekly Meal &amp; Routine Timetable</h1>
+      <p id="statusText">Select a preset, tap a food chip then tap any cell, or drag &amp; drop.</p>
+    </div>
+    <div class="toolbar">
+      <select id="templateSelect" aria-label="Choose profile template">
+        <option value="Baby">Baby</option>
+        <option value="Toddler" selected>Toddler</option>
+        <option value="Teenager">Teenager</option>
+        <option value="Home">Home</option>
+      </select>
+      <button type="button" id="applyTemplateBtn">Load Template</button>
+      <button type="button" id="clearGridBtn">Clear</button>
+      <button type="button" class="primary" id="saveGateBtn">Save &amp; Free Download</button>
+      <button type="button" class="no-print" id="csvBtn" disabled>CSV</button>
+      <button type="button" class="no-print" id="printBtn" disabled>Print</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="tray" aria-label="Quick food and routine chips">
+      <span class="tray-label">Quick Add:</span>
+      <div id="chipBank" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <input id="customFoodInput" type="text" placeholder="Add custom item..." aria-label="Custom food item" />
+      <button type="button" id="addCustomFoodBtn">+ Add</button>
+    </section>
+
+    <section class="grid-wrap">
+      <table id="timetable">
+        <thead><tr id="headerRow"></tr></thead>
+        <tbody id="gridBody"></tbody>
+      </table>
+    </section>
+
+    <section class="saved-panel" id="savedSection" hidden>
+      <strong>My Saved Timetables (<span id="signedInUser"></span>)</strong>
+      <div class="saved-list" id="savedList"></div>
+    </section>
+  </main>
+
+  <dialog id="authDialog">
+    <form method="dialog" id="authForm">
+      <h2 style="margin:0;font-size:1.1rem;">Sign in to save &amp; unlock free download</h2>
+      <p style="margin:0;font-size:0.88rem;color:#475569;">
+        Enter your name or email to save this timetable to your account and enable free CSV/Print downloads.
+      </p>
+      <input id="authEmail" type="email" required placeholder="parent@example.com" />
+      <input id="planName" type="text" required value="Toddler Weekly Plan" placeholder="Timetable name" />
+      <div class="dialog-actions">
+        <button type="button" id="cancelAuthBtn">Cancel</button>
+        <button type="submit" class="primary">Sign In &amp; Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module">
+    import { DAYS, SLOTS, buildGridFromTemplate, assignMeal, exportGridToCSV } from './js/planner.js';
+
+    const DEFAULT_CHIPS = [
+      'Oatmeal + berries',
+      'Avocado toast',
+      'Sweet potato mash',
+      'Yogurt + fruit',
+      'Lentil soup',
+      'Milk + wind-down',
+    ];
+
+    let currentTemplate = 'Toddler';
+    let grid = buildGridFromTemplate(currentTemplate);
+    let selectedChip = DEFAULT_CHIPS[0];
+    let signedInEmail = sessionStorage.getItem('mt_user') || '';
+    let unlockedDownload = Boolean(signedInEmail);
+
+    const headerRow = document.getElementById('headerRow');
+    const gridBody = document.getElementById('gridBody');
+    const chipBank = document.getElementById('chipBank');
+    const templateSelect = document.getElementById('templateSelect');
+    const statusText = document.getElementById('statusText');
+    const authDialog = document.getElementById('authDialog');
+    const authForm = document.getElementById('authForm');
+    const csvBtn = document.getElementById('csvBtn');
+    const printBtn = document.getElementById('printBtn');
+    const savedSection = document.getElementById('savedSection');
+    const savedList = document.getElementById('savedList');
+    const signedInUser = document.getElementById('signedInUser');
+
+    function renderChips(chips = DEFAULT_CHIPS) {
+      chipBank.innerHTML = '';
+      chips.forEach((label) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chip ${selectedChip === label ? 'active' : ''}`;
+        btn.textContent = label;
+        btn.draggable = true;
+        btn.addEventListener('click', () => {
+          selectedChip = label;
+          renderChips(chips);
+          statusText.textContent = `Selected "${label}" — tap any cell to place it.`;
+        });
+        btn.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/plain', label);
+        });
+        chipBank.appendChild(btn);
+      });
+    }
+
+    function renderGrid() {
+      headerRow.innerHTML = '<th>Time Slot</th>' + DAYS.map((d) => `<th>${d}</th>`).join('');
+      gridBody.innerHTML = '';
+      SLOTS.forEach((slot) => {
+        const tr = document.createElement('tr');
+        const tdLabel = document.createElement('td');
+        tdLabel.className = 'slot-name';
+        tdLabel.textContent = slot;
+        tr.appendChild(tdLabel);
+
+        DAYS.forEach((day) => {
+          const td = document.createElement('td');
+          const box = document.createElement('div');
+          box.className = 'cell-box';
+          const val = grid[day][slot];
+          box.innerHTML = val
+            ? `<div class="cell-text">${val}</div>`
+            : `<div class="cell-placeholder">Tap or drop</div>`;
+
+          box.addEventListener('click', () => {
+            const nextVal = selectedChip || prompt(`Edit ${day} ${slot}:`, val) || '';
+            grid = assignMeal(grid, day, slot, nextVal);
+            renderGrid();
+          });
+          box.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            box.classList.add('drag-over');
+          });
+          box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
+          box.addEventListener('drop', (e) => {
+            e.preventDefault();
+            box.classList.remove('drag-over');
+            const dropped = e.dataTransfer.getData('text/plain');
+            if (dropped) {
+              grid = assignMeal(grid, day, slot, dropped);
+              renderGrid();
+            }
+          });
+
+          td.appendChild(box);
+          tr.appendChild(td);
+        });
+        gridBody.appendChild(tr);
+      });
+    }
+
+    function updateAuthUI() {
+      csvBtn.disabled = !unlockedDownload;
+      printBtn.disabled = !unlockedDownload;
+      if (!signedInEmail) {
+        savedSection.hidden = true;
+        return;
+      }
+      savedSection.hidden = false;
+      signedInUser.textContent = signedInEmail;
+      const items = JSON.parse(localStorage.getItem('mt_plans') || '[]');
+      savedList.innerHTML = '';
+      items.forEach((plan) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.textContent = `${plan.name} (${plan.template})`;
+        btn.addEventListener('click', () => {
+          grid = plan.grid;
+          currentTemplate = plan.template;
+          templateSelect.value = plan.template;
+          renderGrid();
+        });
+        savedList.appendChild(btn);
+      });
+    }
+
+    document.getElementById('applyTemplateBtn').addEventListener('click', () => {
+      currentTemplate = templateSelect.value;
+      grid = buildGridFromTemplate(currentTemplate);
+      document.getElementById('planName').value = `${currentTemplate} Weekly Plan`;
+      renderGrid();
+    });
+
+    document.getElementById('clearGridBtn').addEventListener('click', () => {
+      grid = buildGridFromTemplate('Home');
+      DAYS.forEach((d) => SLOTS.forEach((s) => { grid[d][s] = ''; }));
+      renderGrid();
+    });
+
+    document.getElementById('addCustomFoodBtn').addEventListener('click', () => {
+      const input = document.getElementById('customFoodInput');
+      const val = input.value.trim();
+      if (!val) return;
+      DEFAULT_CHIPS.unshift(val);
+      selectedChip = val;
+      input.value = '';
+      renderChips(DEFAULT_CHIPS);
+    });
+
+    document.getElementById('saveGateBtn').addEventListener('click', () => {
+      if (!signedInEmail) {
+        authDialog.showModal();
+        return;
+      }
+      persistPlan(document.getElementById('planName').value || `${currentTemplate} Plan`);
+    });
+
+    document.getElementById('cancelAuthBtn').addEventListener('click', () => authDialog.close());
+
+    authForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      signedInEmail = document.getElementById('authEmail').value.trim();
+      sessionStorage.setItem('mt_user', signedInEmail);
+      unlockedDownload = true;
+      persistPlan(document.getElementById('planName').value.trim() || `${currentTemplate} Plan`);
+      authDialog.close();
+      updateAuthUI();
+    });
+
+    function persistPlan(name) {
+      const items = JSON.parse(localStorage.getItem('mt_plans') || '[]');
+      items.unshift({ name, template: currentTemplate, grid, savedAt: new Date().toISOString() });
+      localStorage.setItem('mt_plans', JSON.stringify(items.slice(0, 20)));
+      unlockedDownload = true;
+      statusText.textContent = `Saved "${name}" — CSV and Print downloads are unlocked for free.`;
+      updateAuthUI();
+    }
+
+    csvBtn.addEventListener('click', () => {
+      const blob = new Blob([exportGridToCSV(grid)], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${currentTemplate.toLowerCase()}-timetable.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    printBtn.addEventListener('click', () => window.print());
+
+    renderChips(DEFAULT_CHIPS);
+    renderGrid();
+    updateAuthUI();
+  </script>
+</body>
+</html>
