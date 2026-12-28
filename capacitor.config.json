@@ -1,0 +1,11 @@
+{
+  "appId": "com.simpledesigncreations.mealplanner",
+  "appName": "Meal Timetable",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}
